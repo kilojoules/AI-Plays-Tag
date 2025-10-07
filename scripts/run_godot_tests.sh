@@ -36,3 +36,6 @@ for scene in scenes:
         sys.exit(proc.returncode)
 sys.exit(0)
 PY
+
+echo "[tests] Validating trajectory plotting helper ..."
+python3 "$ROOT_DIR/tests/test_plot_episode_paths.py"

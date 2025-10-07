@@ -81,20 +81,26 @@ Debug Artifacts
 - Trainer metrics now track advantage statistics and PPO losses; rerun `pixi run -e train plot` to render the new charts (`advantage_mean.png`, `policy_loss.png`, etc.).
 
 Shell Script (one command training)
-- Use `scripts/train.sh` to orchestrate server and Godot headless:
-- `bash scripts/train.sh live-seeker`  # shared policy; first agent starts as the seeker
-- `bash scripts/train.sh live-hider`   # shared policy; second agent starts as the seeker
-- The script requires Pixi and attempts to launch `godot4` or `godot` headless. If not found, it keeps the server alive and asks you to open Godot manually.
+- Use `scripts/train.sh` to orchestrate server + Godot headless; the command now handles artifact capture directly. Examples:
+  - `bash scripts/train.sh live-seeker --artifact overlay --camera-preset showcase` # produces MP4, path plot, and picture-in-picture overlay
+  - `bash scripts/train.sh live-hider --artifact paths --output debug/highlights`    # skips video, writes only the 2-D map to the target directory
+- `--artifact` accepts `movie`, `paths`, `both`, or `overlay` (overlay emits the base MP4, the path PNG, and a composite overlay video).
+- `--camera-preset` forwards to `AI_CAMERA_PRESET` (`showcase`, `follow`, `topdown`, ...); presets are shared with the GUI capture scripts.
+- `--label`, `--output`, and `--title` let you control artifact naming without renaming files after the fact.
+- The script requires Pixi and forces Godot into true headless mode (`--display-driver headless --audio-driver Dummy`). Training should **never** surface a GUI window; if one appears, treat it as a bug.
 - Environment overrides for headless tuning (optional):
   - `AI_DISTANCE_REWARD_SCALE`, `AI_SEEKER_TIME_PENALTY`, `AI_WIN_BONUS`, `AI_STEP_TICK_INTERVAL`
   - `AI_TRAIN_DURATION` (seconds to run the headless client before shutting down)
-  - `AI_LOG_TRAJECTORIES=1` to dump JSONL rollouts for later rendering with `render_trajectory.sh`
+  - Most capture flags (`AI_RECORD`, `AI_LOG_TRAJECTORIES`, `AI_CAMERA_PRESET`) are auto-managed according to `--artifact`, but you can still force them manually if you need custom behaviour.
 
 Record With GUI
-- If you want to capture frames, run the GUI build (headless cannot capture):
-  - `GODOT_BIN="/Users/julianquick/Downloads/Godot.app/Contents/MacOS/Godot" bash scripts/record_gui.sh chaser`
-  - Close Godot when you’ve captured enough frames. Then encode:
-    - `bash scripts/encode_frames.sh`
+- `scripts/record_gui.sh` accepts the same capture switches as `train.sh` (`--artifact`, `--camera-preset`, `--overlay`, etc.). Example: `GODOT_BIN=/Applications/Godot.app/Contents/MacOS/Godot bash scripts/record_gui.sh chaser --artifact overlay`.
+- The script clears stale frames, launches the GUI client, and runs `scripts/generate_capture_artifacts.py` as soon as you close Godot—no need to call `encode_frames.sh` manually unless you want ad-hoc control.
+- Artifacts default to `showcase-<role>-<timestamp>.*`. Override with `--output` or `--label` if you prefer dedicated folders.
+- For a quick random-behaviour showcase, use the Pixi helper: `GODOT_BIN=/Applications/Godot.app/Contents/MacOS/Godot pixi run random-animation -- --artifact overlay`. It spins up a lightweight random-policy server, records frames with a progress bar, and outputs both the 2-D top-down path map and an overlay video by default.
+- Trajectory plots come from `scripts/plot_episode_paths.py`. You can rerun it directly (`python scripts/plot_episode_paths.py <ep.jsonl> replay_paths.png --title "Custom"`) to experiment with styling.
+- Trade fidelity for speed with flags like `--quality low`, `--fps 30`, or a smaller frame count; the helpers propagate these to Godot and ffmpeg for you.
+
 
 About the WebSocket Error
 - Seeing `opening handshake failed ... invalid Connection header: keep-alive` means something tried to open the port with plain HTTP (e.g., a browser). It’s normal.

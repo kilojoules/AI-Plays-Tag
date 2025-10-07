@@ -19,6 +19,26 @@ venv/
 # Logs
 *.log
 
+# Debug artifacts and runtime leftovers
+debug/
+.server.pid
+.server.debugdir
+*.pid
+*.debugdir
+
+# Capture outputs
+learn_progress-*.mp4
+run-*.mp4
+run-*.png
+*_paths.png
+*_overlay.mp4
+learned_seeker_vs_*.mp4
+
+# Trainer runtime artifacts
+trainer/logs/checkpoints/
+trainer/logs/metrics.csv.*
+
+
 # Local tooling bundles
 Godot.app/
 .pixi/
