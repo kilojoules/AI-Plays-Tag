@@ -25,11 +25,12 @@ size = Vector3(2, 2, 2)
 [sub_resource type="BoxShape3D" id="7_0"]
 size = Vector3(1, 1, 1)
  
+
 [sub_resource type="BoxShape3D" id="9_0"]
-size = Vector3(30, 2, 0.4)
+size = Vector3(30, 6, 0.4)
 
 [sub_resource type="BoxShape3D" id="9_1"]
-size = Vector3(0.4, 2, 30)
+size = Vector3(0.4, 6, 30)
 
 [sub_resource type="ProceduralSkyMaterial" id="11_0"]
 sky_top_color = Color(0.12, 0.17, 0.23, 1)
@@ -88,8 +89,8 @@ light_indirect_energy = 1.1
 light_specular = 1.2
 shadow_enabled = true
 shadow_blur = 2.5
-shadow_bias = 0.0035
-shadow_normal_bias = 1.15
+shadow_bias = 0.0015
+shadow_normal_bias = 0.35
 directional_shadow_mode = 2
 directional_shadow_max_distance = 120.0
 directional_shadow_split_1 = 0.1
@@ -103,7 +104,7 @@ light_color = Color(0.55, 0.7, 1, 1)
 light_energy = 0.9
 light_specular = 1.1
 shadow_enabled = true
-shadow_bias = 0.01
+shadow_bias = 0.003
 omni_range = 22.0
 
 [node name="BackSpot" type="SpotLight3D" parent="."]
@@ -115,8 +116,8 @@ light_indirect_energy = 0.8
 spot_angle = 40.0
 spot_angle_attenuation = 0.75
 shadow_enabled = true
-shadow_bias = 0.01
-shadow_normal_bias = 1.4
+shadow_bias = 0.003
+shadow_normal_bias = 0.6
 shadow_blur = 1.5
 
 [node name="ReflectionProbe" type="ReflectionProbe" parent="."]
@@ -180,11 +181,11 @@ fps = 60
 [node name="WallN" type="StaticBody3D" parent="."]
 collision_layer = 1
 collision_mask = 1
-translation = Vector3(0, 1, -15)
+translation = Vector3(0, 3, -15)
 
 [node name="MeshN" type="MeshInstance3D" parent="WallN"]
 mesh = SubResource("6_0")
-scale = Vector3(30, 2, 0.4)
+scale = Vector3(30, 3, 0.4)
 material_override = ExtResource("9_0")
 
 [node name="CollisionN" type="CollisionShape3D" parent="WallN"]
@@ -193,11 +194,11 @@ shape = SubResource("9_0")
 [node name="WallS" type="StaticBody3D" parent="."]
 collision_layer = 1
 collision_mask = 1
-translation = Vector3(0, 1, 15)
+translation = Vector3(0, 3, 15)
 
 [node name="MeshS" type="MeshInstance3D" parent="WallS"]
 mesh = SubResource("6_0")
-scale = Vector3(30, 2, 0.4)
+scale = Vector3(30, 3, 0.4)
 material_override = ExtResource("9_0")
 
 [node name="CollisionS" type="CollisionShape3D" parent="WallS"]
@@ -206,12 +207,12 @@ shape = SubResource("9_0")
 [node name="WallE" type="StaticBody3D" parent="."]
 collision_layer = 1
 collision_mask = 1
-translation = Vector3(15, 1, 0)
+translation = Vector3(15, 3, 0)
 
 
 [node name="MeshE" type="MeshInstance3D" parent="WallE"]
 mesh = SubResource("6_0")
-scale = Vector3(0.4, 2, 30)
+scale = Vector3(0.4, 3, 30)
 material_override = ExtResource("9_0")
 rotation = Vector3(0, 1.5708, 0)
 
@@ -221,12 +222,12 @@ shape = SubResource("9_1")
 [node name="WallW" type="StaticBody3D" parent="."]
 collision_layer = 1
 collision_mask = 1
-translation = Vector3(-15, 1, 0)
+translation = Vector3(-15, 3, 0)
 
 
 [node name="MeshW" type="MeshInstance3D" parent="WallW"]
 mesh = SubResource("6_0")
-scale = Vector3(0.4, 2, 30)
+scale = Vector3(0.4, 3, 30)
 material_override = ExtResource("9_0")
 rotation = Vector3(0, 1.5708, 0)
 

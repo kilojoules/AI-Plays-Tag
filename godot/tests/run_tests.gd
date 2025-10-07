@@ -51,7 +51,9 @@ func _run_all() -> void:
     await _test_walls_block_agents()
     await _test_observation_vector(world)
     await _test_camera_scaling(world)
+    await _test_camera_size_parity(world)
     await _test_npc_roles(world)
+    await _test_random_walk_stays_in_bounds(world)
     world.queue_free()
 
 func _test_no_fall_through_floor() -> void:
@@ -141,6 +143,7 @@ func _test_camera_scaling(world: Node) -> void:
     var center := (a.global_transform.origin + b.global_transform.origin) * 0.5
     var near_dist := rig.global_transform.origin.distance_to(center)
     var cam: Camera3D = rig.get_node("SpringArm3D/Camera3D")
+    _assert(cam.projection == Camera3D.PROJECTION_ORTHOGONAL, "camera uses orthographic projection (proj=%d)" % cam.projection)
     var near_fov := cam.fov
     a.global_transform.origin = Vector3(-12.0, 1.0, 0.0)
     b.global_transform.origin = Vector3(12.0, 1.0, 0.0)
@@ -150,6 +153,40 @@ func _test_camera_scaling(world: Node) -> void:
     var far_fov := cam.fov
     _assert(far_dist > near_dist + 1.0, "camera backs up when agents separate (%.2f -> %.2f)" % [near_dist, far_dist])
     _assert(far_fov >= near_fov - 0.1, "camera FOV widens for distant agents (%.2f -> %.2f)" % [near_fov, far_fov])
+
+func _test_camera_size_parity(world: Node) -> void:
+    print("[tests] camera maintains apparent agent size")
+    var rig: Node3D = world.get_node_or_null("CameraRig")
+    _assert(rig != null, "CameraRig present for size parity")
+    if rig == null:
+        return
+    rig.fixed_camera = false
+    var agents = _find_agents()
+    _assert(agents.size() >= 2, "at least two agents present for size parity")
+    if agents.size() < 2:
+        return
+    var a: Node3D = agents[0]
+    var b: Node3D = agents[1]
+    # Place one agent close to camera focus and another further away.
+    a.global_transform.origin = Vector3(-2.0, 1.0, 0.0)
+    b.global_transform.origin = Vector3(12.0, 1.0, 0.0)
+    a.velocity = Vector3.ZERO
+    b.velocity = Vector3.ZERO
+    await _process_steps(60)
+    var cam: Camera3D = rig.get_node("SpringArm3D/Camera3D")
+    var inv: Transform3D = cam.global_transform.affine_inverse()
+    var local_a: Vector3 = inv * a.global_transform.origin
+    var local_b: Vector3 = inv * b.global_transform.origin
+    var metric_a: float = 1.0
+    var metric_b: float = 1.0
+    if cam.projection != Camera3D.PROJECTION_ORTHOGONAL:
+        metric_a = 1.0 / max(0.001, abs(local_a.z))
+        metric_b = 1.0 / max(0.001, abs(local_b.z))
+    else:
+        metric_a = 1.0
+        metric_b = 1.0
+    var ratio: float = max(metric_a, metric_b) / min(metric_a, metric_b)
+    _assert(ratio <= 2.0, "screen-space depth ratio <= 2 (metrics %.3f vs %.3f => %.2f)" % [metric_a, metric_b, ratio])
 
 func _test_npc_roles(world: Node) -> void:
     print("[tests] npc behavior follows seeker/hider roles")
@@ -185,6 +222,49 @@ func _test_npc_roles(world: Node) -> void:
     await _process_steps(10)
     _assert(npc.mode == "wander", "NPC switches to wander after AI becomes seeker")
     _assert(npc.target_path == NodePath(""), "NPC clears chase target when wandering")
+
+func _test_random_walk_stays_in_bounds(world: Node) -> void:
+    print("[tests] seeded random walk stays in arena")
+    var agents = _find_agents()
+    _assert(agents.size() >= 1, "agent available for random walk check")
+    if agents.size() == 0:
+        return
+    var agent := agents[0] as CharacterBody3D
+    _assert(agent != null, "first agent is CharacterBody3D")
+    if agent == null:
+        return
+    agent.control_mode = "ai"
+    agent.velocity = Vector3.ZERO
+    agent.global_transform.origin = Vector3(0.0, 1.1, 0.0)
+    agent.ai_move_input = Vector2.ZERO
+    agent.ai_jump = 0.0
+    await _physics_steps(4)
+    # Measure the enforced clamp limit by deliberately overshooting once.
+    agent.global_transform.origin = Vector3(20.0, 1.0, 0.0)
+    agent.velocity = Vector3.ZERO
+    await _physics_steps(2)
+    var clamp_limit: float = abs(agent.global_transform.origin.x)
+    agent.global_transform.origin = Vector3(0.0, 1.1, 0.0)
+    agent.velocity = Vector3.ZERO
+    await _physics_steps(2)
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 8675309
+    var exceeded := false
+    var offending_pos: Vector3 = Vector3.ZERO
+    for i in range(1500):
+        var dir := Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0))
+        if dir.length_squared() > 1.0:
+            dir = dir.normalized()
+        agent.ai_move_input = dir
+        agent.ai_jump = (1.0 if rng.randf() < 0.25 else 0.0)
+        await _physics_steps(1)
+        var pos: Vector3 = agent.global_transform.origin
+        if abs(pos.x) > clamp_limit + 0.3 or abs(pos.z) > clamp_limit + 0.3:
+            exceeded = true
+            offending_pos = pos
+            break
+    _assert(not exceeded, "seeded random walk respects clamp (limit %.2f, pos=(%.2f,%.2f,%.2f))" % [clamp_limit + 0.3, offending_pos.x, offending_pos.y, offending_pos.z])
+
 
 func _test_observation_vector(world: Node) -> void:
     print("[tests] observation vector sanity")

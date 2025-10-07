@@ -3,6 +3,7 @@ extends Node
 @export var post_tag_immunity_sec: float = 1.5
 @export var arena_half_size: float = 8.0
 @export var time_limit_sec: float = 10.0
+@export_enum("high", "low") var render_quality: String = "high"
 
 var agents: Array = []
 # Hide-and-Seek roles (fixed per episode)
@@ -20,6 +21,8 @@ var episode_active: bool = false
 
 func _ready() -> void:
     add_to_group("game_manager")
+    _apply_env_overrides()
+    _apply_quality_preset()
     agents = get_tree().get_nodes_in_group("agents")
     if agents.size() == 0:
         push_warning("No agents found in scene.")
@@ -175,3 +178,73 @@ func _apply_physics_materials() -> void:
                 break
         assert(has_shape, "Missing CollisionShape3D for: %s" % body_name)
     print_rich("[color=lightgreen][Physics][/color] Static colliders validated.")
+
+func _apply_env_overrides() -> void:
+    var v := OS.get_environment("AI_RENDER_QUALITY")
+    if v != "":
+        render_quality = _normalize_quality(v)
+    else:
+        render_quality = _normalize_quality(render_quality)
+
+func _normalize_quality(val: String) -> String:
+    var lower := val.to_lower()
+    if lower == "low":
+        return "low"
+    return "high"
+
+func _apply_quality_preset() -> void:
+    if render_quality == "low":
+        _apply_low_quality()
+        print("[GameManager] Render quality preset: low")
+    else:
+        _apply_high_quality()
+        print("[GameManager] Render quality preset: high")
+
+func _apply_low_quality() -> void:
+    var world_env: WorldEnvironment = get_node_or_null("../WorldEnvironment")
+    if world_env and world_env.environment:
+        var env: Environment = world_env.environment
+        env.ambient_light_energy = 1.4
+        env.ssao_enabled = false
+        env.ssr_enabled = false
+        env.sdfgi_enabled = false
+        env.glow_enabled = false
+        env.volumetric_fog_enabled = false
+    _configure_light("../DirectionalLight3D", true, true, 0.001)
+    _configure_light("../FillLight", false, false, 0.0)
+    _configure_light("../BackSpot", false, false, 0.0)
+    var probe: ReflectionProbe = get_node_or_null("../ReflectionProbe")
+    if probe:
+        probe.visible = false
+        probe.intensity = 0.0
+
+func _apply_high_quality() -> void:
+    var world_env: WorldEnvironment = get_node_or_null("../WorldEnvironment")
+    if world_env and world_env.environment:
+        var env: Environment = world_env.environment
+        env.ambient_light_energy = 1.0
+        env.ssao_enabled = true
+        env.ssr_enabled = true
+        env.sdfgi_enabled = true
+        env.glow_enabled = true
+        env.volumetric_fog_enabled = true
+    _configure_light("../DirectionalLight3D", true, true, 0.0015)
+    _configure_light("../FillLight", true, true, 0.003)
+    _configure_light("../BackSpot", true, true, 0.003)
+    var probe: ReflectionProbe = get_node_or_null("../ReflectionProbe")
+    if probe:
+        probe.visible = true
+        probe.intensity = 1.1
+
+func _configure_light(path: String, enable: bool, shadow_enable: bool, bias: float) -> void:
+    var node := get_node_or_null(path)
+    if node == null:
+        return
+    if node is Light3D:
+        var light := node as Light3D
+        light.visible = enable
+        light.shadow_enabled = enable and shadow_enable
+        if light is DirectionalLight3D:
+            (light as DirectionalLight3D).shadow_bias = bias
+        else:
+            light.shadow_bias = bias

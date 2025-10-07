@@ -3,6 +3,7 @@
 [application]
 config/name="AI Tag Game"
 run/main_scene="res://scenes/Main.tscn"
+run/low_processor_mode=false
 
 [autoload]
 Boot="*res://scripts/boot.gd"

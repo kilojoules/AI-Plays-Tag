@@ -10,15 +10,18 @@ extends Node
 @export var ai_is_it: bool = true  # when true, AI agent starts as 'seeker' each reset; false trains hider
 @export var step_tick_interval: int = 3  # physics ticks per environment step
 # Hide-and-Seek reward parameters
-@export var distance_reward_scale: float = 0.1   # small shaping reward based on distance change
-@export var seeker_time_penalty: float = -0.01   # per-step penalty for seeker
-@export var runner_survival_bonus: float = 0.02  # per-step bonus for runner
-@export var win_bonus: float = 10.0              # bonus on win; negative on loss
-@export var high_ground_bonus: float = 0.1       # per-step bonus for runner when Y > 1.5
-@export var jump_near_bonus: float = 0.5         # bonus for seeker jump near target
+@export var distance_reward_scale: float = 0.35   # shaping reward based on distance change
+@export var seeker_time_penalty: float = -0.08    # per-step penalty for seeker (urgency)
+@export var runner_survival_bonus: float = 0.0    # per-step bonus for runner
+@export var win_bonus: float = 25.0               # bonus on win; negative on loss
+@export var high_ground_bonus: float = 0.02       # per-step bonus for runner when Y > 1.5
+@export var jump_near_bonus: float = 1.0          # bonus for seeker jump near target
+@export var seeker_close_bonus: float = 8.0       # bonus scaled when seeker is within close radius
+@export var seeker_close_radius: float = 2.5      # meters for close proximity bonus
 @export var max_steps_per_episode: int = 800     # safety cap (not used for termination)
 @export var log_trajectories: bool = false
 @export var legacy_act_fallback: bool = false    # send single-agent 'act' requests alongside act_batch
+var disable_npc: bool = false
 
 var client: Node = null
 var agents: Array = []
@@ -124,9 +127,15 @@ func _physics_process(_delta: float) -> void:
                             jumped = float(la[2]) > 0.5
                     if jumped and near_dist <= 3.0:
                         rew += jump_near_bonus
+                    if seeker_close_radius > 0.0 and cur_distance > 0.0 and cur_distance <= seeker_close_radius:
+                        var close_scale = clamp((seeker_close_radius - cur_distance) / seeker_close_radius, 0.0, 1.0)
+                        rew += float(close_scale) * seeker_close_bonus
                 else:
                     # Runners: increase distance and survive
                     rew = (-progress) * distance_reward_scale + runner_survival_bonus
+                    if seeker_close_radius > 0.0 and cur_distance > 0.0 and cur_distance <= seeker_close_radius:
+                        var close_penalty = clamp((seeker_close_radius - cur_distance) / seeker_close_radius, 0.0, 1.0)
+                        rew -= close_penalty * seeker_close_bonus
                     # High ground bonus by height
                     if a.global_transform.origin.y > 1.5:
                         rew += high_ground_bonus
@@ -152,6 +161,8 @@ func _physics_process(_delta: float) -> void:
                 # Update last obs for next step
                 last_obs[n] = obs_next
                 _log_step(a)
+            if log_trajectories and other_agent and not control_ai_for.has(other_agent.name):
+                _log_step(other_agent)
             prev_distance = cur_distance
             # Send batched transitions
             if trans_array.size() > 0:
@@ -334,6 +345,10 @@ func _apply_env_overrides() -> void:
     v = OS.get_environment("AI_MAX_STEPS_PER_EPISODE")
     if v != "":
         max_steps_per_episode = int(v)
+    v = OS.get_environment("AI_DISABLE_NPC")
+    if v != "":
+        var low5 = v.to_lower()
+        disable_npc = (low5 == "1" or low5 == "true" or low5 == "yes")
 
 func _get_game_manager() -> Node:
     var nodes = get_tree().get_nodes_in_group("game_manager")
@@ -434,6 +449,13 @@ func _send_transition_batch(transitions: Array) -> void:
         })
 
 func _setup_npc_for_other() -> void:
+    if disable_npc:
+        if other_agent:
+            other_agent.control_mode = "manual"
+        if npc_node and is_instance_valid(npc_node):
+            npc_node.queue_free()
+            npc_node = null
+        return
     # Ensure the non-AI agent moves: wander if AI is chaser; chase AI if AI is runner.
     if other_agent == null or control_ai_for.size() > 1:
         # When controlling multiple agents, disable NPC controller.

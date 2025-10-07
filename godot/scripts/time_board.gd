@@ -3,6 +3,9 @@ extends Label3D
 func _process(_delta: float) -> void:
     var gm := _get_game_manager()
     if gm and ("time_left" in gm):
+        if "episode_active" in gm and not gm.episode_active:
+            text = "Resetting..."
+            return
         var tl: float = float(gm.time_left)
         text = "Time: %.1fs" % tl
 

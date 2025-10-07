@@ -138,9 +138,9 @@ func set_it(active: bool) -> void:
     is_it = active
     # Visual feedback via simple color modulation
     if active:
-        _apply_color(Color(1.0, 0.3, 0.3))  # seeker (red)
+        _apply_color(Color(1.0, 0.15, 0.1))  # seeker (bright red)
     else:
-        _apply_color(Color(0.3, 0.3, 1.0))  # runner (blue)
+        _apply_color(Color(0.1, 0.9, 0.35))  # runner (bright green)
     # Update overhead label
     var lbl := get_node_or_null("RoleLabel")
     if lbl and lbl is Label3D:
