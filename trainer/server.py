@@ -40,15 +40,19 @@ class Trainer:
         self.updates_done: Dict[str, int] = {role: 0 for role in self.roles}
         self.global_updates = 0
         self.current_ep_rewards: List[float] = []
+        self.current_ep_rewards_by_role: Dict[str, List[float]] = {role: [] for role in self.roles}
         self.episodes_logged = 0
         self.log_dir = os.path.join(os.path.dirname(__file__), "logs")
         os.makedirs(self.log_dir, exist_ok=True)
         self.checkpoint_dir = os.path.join(self.log_dir, "checkpoints")
         os.makedirs(self.checkpoint_dir, exist_ok=True)
         self.max_checkpoints = int(os.environ.get("PPO_MAX_CHECKPOINTS", "8"))
+        disable_env = os.environ.get("DISABLE_TRAINING", "0").lower()
+        self.disable_training = disable_env in ("1", "true", "yes")
         self.metrics_csv = os.path.join(self.log_dir, "metrics.csv")
         self.metrics_columns = [
             "episode",
+            "role",
             "reward_mean",
             "reward_sum",
             "steps",
@@ -163,6 +167,8 @@ class Trainer:
     def maybe_update(self) -> None:
         if not self.policies:
             return
+        if self.disable_training:
+            return
         updates: List[Tuple[str, Dict[str, float]]] = []
         total_samples = 0
         with self.lock:
@@ -206,35 +212,48 @@ class Trainer:
                 self.writer.add_scalar(f"{role}/entropy", info["entropy"], step)
 
     def log_episode(self) -> None:
-        if len(self.current_ep_rewards) == 0:
+        if all(len(rews) == 0 for rews in self.current_ep_rewards_by_role.values()):
             return
-        ep_sum = float(np.sum(self.current_ep_rewards))
-        ep_mean = float(np.mean(self.current_ep_rewards))
-        ep_steps = int(len(self.current_ep_rewards))
         self.episodes_logged += 1
-        updates_total = sum(self.updates_done.values())
+        episode_id = self.episodes_logged
         with open(self.metrics_csv, "a") as f:
-            f.write(
-                ",".join(
-                    [
-                        str(self.episodes_logged),
-                        f"{ep_mean}",
-                        f"{ep_sum}",
-                        f"{ep_steps}",
-                        f"{updates_total}",
-                        f"{self.last_adv_mean}",
-                        f"{self.last_adv_std}",
-                        f"{self.last_policy_loss}",
-                        f"{self.last_value_loss}",
-                    ]
+            for role in self.roles:
+                rewards = self.current_ep_rewards_by_role.get(role, [])
+                if len(rewards) == 0:
+                    continue
+                ep_sum = float(np.sum(rewards))
+                ep_mean = float(np.mean(rewards))
+                ep_steps = int(len(rewards))
+                updates_role = int(self.updates_done.get(role, 0))
+                metrics = self.last_metrics.get(role, {})
+                adv_mean = float(metrics.get("adv_mean", 0.0))
+                adv_std = float(metrics.get("adv_std", 0.0))
+                policy_loss = float(metrics.get("policy_loss", 0.0))
+                value_loss = float(metrics.get("value_loss", 0.0))
+                f.write(
+                    ",".join(
+                        [
+                            str(episode_id),
+                            role,
+                            f"{ep_mean}",
+                            f"{ep_sum}",
+                            f"{ep_steps}",
+                            f"{updates_role}",
+                            f"{adv_mean}",
+                            f"{adv_std}",
+                            f"{policy_loss}",
+                            f"{value_loss}",
+                        ]
+                    )
+                    + "\n"
                 )
-                + "\n"
-            )
-        if self.writer is not None:
-            self.writer.add_scalar("episode/reward_mean", ep_mean, self.episodes_logged)
-            self.writer.add_scalar("episode/reward_sum", ep_sum, self.episodes_logged)
-            self.writer.add_scalar("episode/steps", ep_steps, self.episodes_logged)
+                if self.writer is not None:
+                    self.writer.add_scalar(f"{role}/episode_reward_mean", ep_mean, episode_id)
+                    self.writer.add_scalar(f"{role}/episode_reward_sum", ep_sum, episode_id)
+                    self.writer.add_scalar(f"{role}/episode_steps", ep_steps, episode_id)
         self.current_ep_rewards = []
+        for role in self.roles:
+            self.current_ep_rewards_by_role[role] = []
         self.act_cache.clear()
 
     def _prepare_metrics_csv(self) -> None:
@@ -287,6 +306,7 @@ class Trainer:
             buf["val"].append(float(value))
             buf["next_val"].append(float(0.0 if done else next_value))
             self.current_ep_rewards.append(float(rew))
+            self.current_ep_rewards_by_role.setdefault(role, []).append(float(rew))
         if done:
             if agent_name:
                 self.act_cache.pop(str(agent_name), None)
@@ -330,6 +350,9 @@ class Trainer:
         path = self._checkpoint_path(role, step)
         try:
             self.policies[role].save_policy(path)
+            base_dir = os.path.dirname(__file__)
+            latest_path = os.path.join(base_dir, f"policy_{role}.pt")
+            self.policies[role].save_policy(latest_path)
             self._trim_checkpoints(role)
         except Exception as exc:
             print(f"Checkpoint save failed for {role}:", exc)
